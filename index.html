@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Password Generator</title>
+  <style>
+    :root{
+      --bg:#0f1724;--card:#0b1320;--accent:#10b981;
+      --muted:#9aa4b2;--glass:rgba(255,255,255,0.03)
+    }
+    body{
+      font-family:Inter, system-ui, Arial; margin:0; min-height:100vh;
+      display:flex; align-items:center; justify-content:center;
+      background:linear-gradient(180deg,#071128 0%, #0b1220 100%);
+      color:#e6eef6;
+    }
+    .card{
+      width:100%; max-width:760px; padding:22px; border-radius:14px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      box-shadow:0 6px 30px rgba(2,6,23,0.6); border:1px solid rgba(255,255,255,0.03)
+    }
+    h1{margin:0 0 8px 0; font-size:20px; letter-spacing:0.2px}
+    p.lead{margin:0 0 18px 0; color:var(--muted)}
+    .row{display:flex; gap:12px; align-items:center; margin-bottom:12px}
+    .output{
+      width:100%; padding:14px 12px; border-radius:8px;
+      background:var(--glass); border:1px solid rgba(255,255,255,0.03);
+      font-family:monospace; font-size:16px; color:#dff7ea;
+      display:flex; align-items:center; justify-content:space-between
+    }
+    .controls{display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:12px}
+    label{font-size:13px; color:var(--muted)}
+    input[type="range"]{width:100%}
+    .checkboxes{display:flex; gap:10px; flex-wrap:wrap}
+    .btn{
+      background:var(--accent); color:#032018; border:none;
+      padding:10px 14px; border-radius:10px; cursor:pointer; font-weight:600
+    }
+    .btn.secondary{background:transparent; color:var(--muted); border:1px solid rgba(255,255,255,0.04)}
+    .small{font-size:13px; color:var(--muted)}
+    .flex{display:flex; gap:8px; align-items:center}
+    footer{margin-top:12px; font-size:12px; color:var(--muted)}
+    @media(max-width:560px){ .controls{grid-template-columns:1fr} .row{flex-direction:column; align-items:stretch} }
+  </style>
+</head>
+<body>
+  <div class="card" id="pw-card">
+    <h1>Password Generator</h1>
+    <p class="lead">Quickly create a secure password. Click “Generate” → “Copy”.</p>
+
+    <div class="row">
+      <div class="output" id="output">Click “Generate”</div>
+      <div class="flex">
+        <button class="btn" id="generate">Generate</button>
+        <button class="btn secondary" id="copy">Copy</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div>
+        <label class="small">Length: <span id="lenVal">16</span></label>
+        <input id="length" type="range" min="6" max="64" value="16"/>
+      </div>
+      <div>
+        <label class="small">Entropy: <span id="entropy" style="float:right">—</span></label>
+        <div style="height:32px;"></div>
+      </div>
+    </div>
+
+    <div class="checkboxes" style="margin-bottom:12px;">
+      <label><input type="checkbox" id="lower" checked/> a–z</label>
+      <label><input type="checkbox" id="upper" checked/> A–Z</label>
+      <label><input type="checkbox" id="numbers" checked/> 0–9</label>
+      <label><input type="checkbox" id="symbols" checked/> !@#$%^&*</label>
+      <label><input type="checkbox" id="ambiguous" /> Exclude similar (l1I0O)</label>
+    </div>
+
+    <div class="row" style="justify-content:space-between">
+      <div class="small">Strength: <span id="strength">—</span></div>
+      <div class="flex">
+        <button class="btn secondary" id="download">Download .txt</button>
+        <button class="btn secondary" id="shuffle">Shuffle</button>
+      </div>
+    </div>
+
+    <footer>This generator works entirely offline in your browser.</footer>
+  </div>
+
+  <script>
+    (function(){
+      const output = document.getElementById('output');
+      const lengthEl = document.getElementById('length');
+      const lenVal = document.getElementById('lenVal');
+      const generateBtn = document.getElementById('generate');
+      const copyBtn = document.getElementById('copy');
+      const lower = document.getElementById('lower');
+      const upper = document.getElementById('upper');
+      const numbers = document.getElementById('numbers');
+      const symbols = document.getElementById('symbols');
+      const ambiguous = document.getElementById('ambiguous');
+      const strength = document.getElementById('strength');
+      const entropy = document.getElementById('entropy');
+      const downloadBtn = document.getElementById('download');
+      const shuffleBtn = document.getElementById('shuffle');
+
+      function getCharset() {
+        let chars = '';
+        if (lower.checked) chars += 'abcdefghijklmnopqrstuvwxyz';
+        if (upper.checked) chars += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        if (numbers.checked) chars += '0123456789';
+        if (symbols.checked) chars += '!@#$%^&*()-_=+[]{};:,.<>/?|';
+        if (ambiguous.checked) chars = chars.replace(/[l1I0O]/g,'');
+        return chars;
+      }
+
+      function secureRandomInt(max){
+        const array = new Uint32Array(1);
+        window.crypto.getRandomValues(array);
+        return array[0] % max;
+      }
+
+      function generatePassword(len){
+        const chars = getCharset();
+        if (!chars) return '';
+        let pw = '';
+        for (let i=0;i<len;i++){
+          pw += chars[secureRandomInt(chars.length)];
+        }
+        return pw;
+      }
+
+      function calcEntropy(len, poolSize){
+        if (poolSize<=1) return 0;
+        return (Math.log2(poolSize) * len).toFixed(1);
+      }
+
+      function updateInfo(pw){
+        const pool = new Set(getCharset()).size;
+        const ent = calcEntropy(pw.length || Number(lengthEl.value), pool);
+        entropy.textContent = ent + ' bits';
+        let s = 'Weak';
+        if (ent>=80) s='Excellent';
+        else if (ent>=60) s='Strong';
+        else if (ent>=40) s='Medium';
+        strength.textContent = s;
+      }
+
+      lengthEl.addEventListener('input', ()=>{ lenVal.textContent = lengthEl.value; updateInfo(output.textContent); });
+      [lower,upper,numbers,symbols,ambiguous].forEach(ch=>ch.addEventListener('change', ()=> updateInfo(output.textContent)));
+
+      generateBtn.addEventListener('click', ()=>{
+        const pw = generatePassword(Number(lengthEl.value));
+        output.textContent = pw || 'Please select at least one character set.';
+        updateInfo(pw);
+      });
+
+      copyBtn.addEventListener('click', async ()=>{
+        try{
+          await navigator.clipboard.writeText(output.textContent);
+          const old = copyBtn.textContent;
+          copyBtn.textContent = 'Copied!';
+          setTimeout(()=>copyBtn.textContent = old, 1200);
+        }catch(e){
+          alert('Could not copy. Select and press Ctrl+C.');
+        }
+      });
+
+      shuffleBtn.addEventListener('click', ()=>{
+        const s = output.textContent;
+        if (!s) return;
+        const arr = s.split('');
+        for (let i=arr.length-1;i>0;i--){
+          const j = Math.floor(Math.random()*(i+1));
+          [arr[i],arr[j]]=[arr[j],arr[i]];
+        }
+        output.textContent = arr.join('');
+        updateInfo(output.textContent);
+      });
+
+      downloadBtn.addEventListener('click', ()=>{
+        const text = output.textContent || '';
+        const filename = 'password.txt';
+        const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      });
+
+      // initial
+      lenVal.textContent = lengthEl.value;
+      updateInfo('');
+    })();
+  </script>
+</body>
+</html>
